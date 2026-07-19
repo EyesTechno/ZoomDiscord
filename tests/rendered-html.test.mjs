@@ -91,6 +91,10 @@ test("keeps professional local fonts and accessible loading motion", async () =>
   assert.match(page, /className="loadingState" role="status"/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /@keyframes avatarReveal/);
+  assert.match(css, /scrollbar-color:\s*#4d5260 #0b0c0f/);
+  assert.match(css, /scrollbar-width:\s*thin/);
+  assert.match(css, /html::\-webkit-scrollbar-thumb:hover/);
+  assert.match(css, /html::\-webkit-scrollbar-thumb:active/);
   assert.match(npmrc, /^audit=true$/m);
   assert.match(npmrc, /^ignore-scripts=true$/m);
   assert.match(npmrc, /^save-exact=true$/m);
