@@ -16,11 +16,13 @@ export default function Home() {
   const [profile, setProfile] = useState<LookupResult["user"] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [imageReady, setImageReady] = useState(false);
   const [zoom, setZoom] = useState(1);
 
   const validId = /^\d{17,20}$/.test(userId.trim());
   const displayName = profile?.globalName || profile?.username || "Avatar de Discord";
   const zoomLabel = useMemo(() => `${Math.round(zoom * 100)}%`, [zoom]);
+  const busy = loading || (!!profile && !imageReady);
 
   async function lookup(event: FormEvent) {
     event.preventDefault();
@@ -32,6 +34,7 @@ export default function Home() {
     setLoading(true);
     setError("");
     setProfile(null);
+    setImageReady(false);
     setZoom(1);
 
     try {
@@ -96,7 +99,11 @@ export default function Home() {
               onChange={(event) => setUserId(event.target.value.replace(/\D/g, "").slice(0, 20))}
               aria-describedby="id-help"
             />
-            <button type="submit" disabled={loading}>{loading ? "Buscando…" : "Ver avatar"}<span aria-hidden="true">→</span></button>
+            <button type="submit" disabled={busy} className={busy ? "isLoading" : ""}>
+              {busy && <span className="buttonSpinner" aria-hidden="true" />}
+              <span>{busy ? (loading ? "Buscando…" : "Cargando…") : "Ver avatar"}</span>
+              {!busy && <span aria-hidden="true">→</span>}
+            </button>
           </div>
           <div className="formMeta">
             <span id="id-help">Activa el Modo desarrollador en Discord y usa “Copiar ID”.</span>
@@ -106,31 +113,50 @@ export default function Home() {
         </form>
       </section>
 
-      <section className={`viewerCard ${profile ? "hasProfile" : ""}`} aria-live="polite">
+      <section className={`viewerCard ${profile ? "hasProfile" : ""} ${busy ? "isBusy" : ""}`} aria-live="polite" aria-busy={busy}>
         <div className="viewerTop">
           <div>
             <span className="statusDot" />
-            <strong>{profile ? displayName : "Vista previa"}</strong>
+            <strong>{busy ? "Preparando avatar" : profile ? displayName : "Vista previa"}</strong>
             {profile && <small>@{profile.username}</small>}
           </div>
           {profile && <span className="resolution">4096 px · máxima calidad</span>}
         </div>
 
         <div className="canvas" onWheel={onWheel}>
-          {profile ? (
+          {profile && (
             <img
               src={profile.avatarUrl}
               alt={`Avatar ampliado de ${displayName}`}
+              className={imageReady ? "avatarImage isReady" : "avatarImage"}
               style={{ transform: `scale(${zoom})` }}
+              onLoad={() => setImageReady(true)}
+              onError={() => {
+                setProfile(null);
+                setImageReady(false);
+                setError("No se pudo cargar la imagen del avatar.");
+              }}
               draggable={false}
             />
-          ) : (
+          )}
+          {busy ? (
+            <div className="loadingState" role="status">
+              <div className="loaderVisual" aria-hidden="true">
+                <span className="loaderRing" />
+                <span className="loaderCore">Z</span>
+                <span className="loaderScan" />
+              </div>
+              <p>{loading ? "Buscando perfil público" : "Cargando máxima resolución"}</p>
+              <span>{loading ? "Conectando con Discord…" : "Preparando imagen de hasta 4096 px…"}</span>
+              <div className="loadingTrack" aria-hidden="true"><i /></div>
+            </div>
+          ) : !profile ? (
             <div className="emptyState">
               <div className="avatarPlaceholder"><span>?</span></div>
               <p>Tu imagen aparecerá aquí</p>
               <span>Lista para verla a máxima resolución</span>
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className="viewerBottom">
