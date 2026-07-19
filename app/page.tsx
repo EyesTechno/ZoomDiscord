@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Discord CDN images stay browser-direct to avoid server-side processing. */
 
 import { FormEvent, useMemo, useState } from "react";
 
