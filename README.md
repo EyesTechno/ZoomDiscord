@@ -1,98 +1,58 @@
-# vinext-starter
+# ZoomDiscord
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Visor estático de avatares públicos de Discord. Toda la lógica se ejecuta en el navegador: no hay backend, rutas API, SSR, workers ni base de datos.
 
-## Prerequisites
+La consulta se hace directamente contra el endpoint público con CORS de `japi.rest`. La imagen se carga desde el CDN oficial de Discord y solo se descarga cuando el usuario pulsa **Descargar**.
+
+## Funcionalidad
+
+- **Zoom** hasta el 400 % con la rueda del ratón o el control deslizante.
+- **Paneo** arrastrando con el botón izquierdo; doble clic centra la imagen y las flechas del teclado también la mueven.
+- **Historial local** de las 10 últimas búsquedas en el panel lateral, guardado solo en `localStorage`. Cada entrada se puede reabrir al instante o copiar su ID.
+- **Enlace directo**: `?id=123456789012345678` busca ese perfil automáticamente al cargar, y la URL se actualiza al consultar para poder compartirla.
+- **Copiar** el enlace original de la imagen o el ID del usuario, y descarga en PNG o GIF según el avatar.
+
+## Requisitos
 
 - Node.js `>=22.13.0`
 
-## Quick Start
+## Desarrollo local
 
 ```bash
 npm install
 npm run dev
-npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+Vite muestra la URL local, normalmente `http://127.0.0.1:5173/`.
 
-## Included Shape
+## Comprobaciones
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm test
+npm run lint
+npm audit
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+`npm run build` genera únicamente archivos estáticos en `dist/`, más `robots.txt`, `sitemap.xml` y `.nojekyll`. La configuración de npm mantiene activada la auditoría, fija versiones exactas y deshabilita scripts de instalación de dependencias.
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+## Publicación en GitHub Pages
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+1. **Edita `.env`** y pon la URL pública real en `VITE_SITE_URL`, sin barra final. Es lo único que hay que configurar: de ahí salen la etiqueta `canonical`, las previsualizaciones sociales y el `sitemap.xml`.
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+   ```
+   # Pages de proyecto (usuario.github.io/repositorio)
+   VITE_SITE_URL=https://tu-usuario.github.io/ZoomDiscord
+   # Pages de usuario (usuario.github.io)
+   VITE_SITE_URL=https://tu-usuario.github.io
+   ```
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+2. En el repositorio de GitHub, ve a **Settings → Pages** y elige **GitHub Actions** como origen.
+3. Empuja a `main`. El workflow de `.github/workflows/deploy.yml` pasa lint y tests, construye y publica `dist/`.
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+Las rutas de los assets se generan relativas (`base: "./"` en `vite.config.ts`), así que la misma build funciona tanto en la raíz de un dominio como en el subdirectorio de Pages sin cambios.
 
-## Useful Commands
+## Notas de SEO
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+- El contenido y el FAQ se renderizan con la aplicación; el `<head>` incluye `canonical`, Open Graph absoluto y datos estructurados `WebApplication` + `FAQPage`.
+- La hoja de estilos se enlaza desde el `<head>` y las fuentes se declaran con `@font-face` en el CSS (solo subset latino, en `app/fonts/`). Así la primera pintura ya llega con estilos y tipografía, sin destello ni salto.
+- El parámetro `?id=` usa `replaceState` y no genera URLs canónicas alternativas.

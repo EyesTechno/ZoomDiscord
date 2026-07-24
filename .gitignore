@@ -13,10 +13,8 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/.vinext/
-/out/
+# build output
+/dist/
 
 # misc
 .DS_Store
@@ -30,14 +28,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# .env solo contiene la URL pública del sitio, no hay secretos: se versiona.
+!.env
 
-# vercel
-.vercel
-
-# typescript
-next-env.d.ts
-/dist/
-/.wrangler/
+# local tooling
 /outputs/
 /work/
 .dev-*.log
+*.tsbuildinfo

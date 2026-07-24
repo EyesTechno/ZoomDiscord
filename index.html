@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0c0f" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ampliar Imagen de Discord — Ver y Descargar Avatares en HD Gratis</title>
+    <meta
+      name="description"
+      content="Amplía cualquier imagen de perfil de Discord a máxima resolución y descárgala gratis. Sin registro, sin anuncios y sin guardar los IDs que consultas."
+    />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+    <meta name="application-name" content="ZoomDiscord" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ZoomDiscord" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:site_name" content="ZoomDiscord" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
+    <meta property="og:title" content="Ampliar Imagen de Discord — Ver y Descargar Avatares en HD" />
+    <meta
+      property="og:description"
+      content="Pega un ID y mira cualquier avatar público de Discord a máxima resolución. Gratis, sin registro y sin anuncios."
+    />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Ampliar Imagen de Discord — Ver y Descargar Avatares en HD" />
+    <meta
+      name="twitter:description"
+      content="Pega un ID y mira cualquier avatar público de Discord a máxima resolución. Gratis, sin registro y sin anuncios."
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/og.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://cdn.discordapp.com" crossorigin />
+    <link rel="preconnect" href="https://japi.rest" />
+    <!-- La hoja de estilos se enlaza aquí (no se importa desde JS) para que la
+         primera pintura ya venga con estilos y fuentes: sin destello ni salto. -->
+    <link rel="stylesheet" href="/app/globals.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "ZoomDiscord",
+        "url": "%VITE_SITE_URL%/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Cualquiera (navegador web)",
+        "inLanguage": "es",
+        "description": "Herramienta gratuita para ampliar y descargar imágenes de perfil públicas de Discord a máxima resolución.",
+        "browserRequirements": "Requiere JavaScript",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "featureList": [
+          "Ampliar avatares de Discord hasta 4096 px",
+          "Zoom con rueda y desplazamiento con el ratón",
+          "Descarga directa en PNG o GIF",
+          "Historial local de las últimas búsquedas"
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Cómo puedo ampliar la imagen de perfil de Discord?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Copia el ID del usuario en Discord con el Modo desarrollador activado, pégalo en ZoomDiscord y pulsa «Ver avatar». La imagen se carga a la máxima resolución que Discord publica, hasta 4096 píxeles, y puedes ampliarla con la rueda del ratón o arrastrándola con el botón izquierdo."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Funciona con el nombre de usuario en lugar del ID?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. La API pública de Discord no permite buscar personas por nombre de usuario, solo por ID numérico. Por eso todas las herramientas de este tipo piden el ID."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Es gratis y necesito iniciar sesión?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Es totalmente gratis y nunca necesitas iniciar sesión ni conectar tu cuenta de Discord. Ninguna herramienta legítima te pedirá tu contraseña o tu token."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Puedo descargar el avatar animado en GIF?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sí. Si el usuario tiene Nitro y su avatar es animado, se detecta automáticamente y la descarga se realiza en formato GIF conservando la animación."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Guardáis los IDs que consulto?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No hay servidores ni base de datos: la aplicación funciona entera en el navegador y el historial de búsquedas se guarda solo en tu dispositivo. La consulta del perfil se resuelve contra una API pública de terceros."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

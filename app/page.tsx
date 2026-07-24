@@ -1,59 +1,319 @@
-"use client";
-/* eslint-disable @next/next/no-img-element -- Discord CDN images stay browser-direct to avoid server-side processing. */
-
-import { FormEvent, useMemo, useState } from "react";
+import {
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 type LookupResult = {
-  user: {
+  data?: {
     id: string;
     username: string;
-    globalName?: string | null;
-    avatarUrl: string;
+    global_name?: string | null;
+    avatar?: string | null;
+    avatarURL?: string | null;
+    defaultAvatarURL?: string | null;
   };
+  message?: string;
+  error?: string;
 };
 
+type Profile = {
+  id: string;
+  username: string;
+  globalName?: string | null;
+  avatarUrl: string;
+};
+
+type Pan = { x: number; y: number };
+
+const LOOKUP_ENDPOINT = "https://japi.rest/discord/v1/user";
+const ID_PATTERN = /^\d{17,20}$/;
+const RECENT_KEY = "zoomdiscord:recent";
+const RECENT_LIMIT = 10;
+const NO_PAN: Pan = { x: 0, y: 0 };
+
+function readRecent(): Profile[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Profile => {
+        if (!item || typeof item !== "object") return false;
+        const candidate = item as Partial<Profile>;
+        return (
+          typeof candidate.id === "string" &&
+          typeof candidate.username === "string" &&
+          typeof candidate.avatarUrl === "string"
+        );
+      })
+      .slice(0, RECENT_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+function readIdFromUrl(): string {
+  try {
+    const id = new URLSearchParams(window.location.search).get("id") ?? "";
+    return ID_PATTERN.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
+
+// Mantiene ?id= en la barra de direcciones para poder compartir el enlace, con
+// replaceState para no llenar el historial de navegación.
+function writeIdToUrl(id: string) {
+  try {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("id", id);
+    else url.searchParams.delete("id");
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Si el navegador bloquea la API de historial, la app sigue funcionando.
+  }
+}
+
+function writeRecent(list: Profile[]) {
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // Navegación privada o almacenamiento lleno: la sesión sigue funcionando sin historial.
+  }
+}
+
 export default function Home() {
-  const [userId, setUserId] = useState("");
-  const [profile, setProfile] = useState<LookupResult["user"] | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origin: Pan } | null>(null);
+  // El listener de la rueda no se recrea en cada cambio de zoom: lee el valor de aquí.
+  const zoomRef = useRef(1);
+  const autoLookupRef = useRef(false);
+  const [userId, setUserId] = useState(readIdFromUrl);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [recent, setRecent] = useState<Profile[]>(readRecent);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [imageReady, setImageReady] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<Pan>(NO_PAN);
+  const [panning, setPanning] = useState(false);
+  // Guarda qué se acabó de copiar ("link", "id" o "recent:<id>") para el aviso.
+  const [copied, setCopied] = useState("");
 
-  const validId = /^\d{17,20}$/.test(userId.trim());
+  const validId = ID_PATTERN.test(userId.trim());
   const displayName = profile?.globalName || profile?.username || "Avatar de Discord";
   const zoomLabel = useMemo(() => `${Math.round(zoom * 100)}%`, [zoom]);
   const busy = loading || (!!profile && !imageReady);
+  const canPan = !!profile && imageReady && zoom > 1;
+  const canvasClass = ["canvas", canPan ? "canPan" : "", panning ? "isPanning" : ""].filter(Boolean).join(" ");
 
-  async function lookup(event: FormEvent) {
-    event.preventDefault();
-    if (!validId) {
-      setError("Introduce un ID válido de Discord (17–20 números).");
-      return;
-    }
+  const clampPan = useCallback((next: Pan, scale: number): Pan => {
+    const canvas = canvasRef.current;
+    const image = imageRef.current;
+    if (!canvas || !image) return NO_PAN;
+    const maxX = Math.max(0, (image.offsetWidth * scale - canvas.clientWidth) / 2);
+    const maxY = Math.max(0, (image.offsetHeight * scale - canvas.clientHeight) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, next.x)),
+      y: Math.min(maxY, Math.max(-maxY, next.y)),
+    };
+  }, []);
 
-    setLoading(true);
-    setError("");
-    setProfile(null);
-    setImageReady(false);
-    setZoom(1);
+  const remember = useCallback((entry: Profile) => {
+    setRecent((current) => {
+      const next = [entry, ...current.filter((item) => item.id !== entry.id)].slice(0, RECENT_LIMIT);
+      writeRecent(next);
+      return next;
+    });
+  }, []);
 
-    try {
-      const response = await fetch(`/api/lookup?id=${encodeURIComponent(userId.trim())}`);
-      const data = (await response.json()) as LookupResult & { error?: string };
-      if (!response.ok) throw new Error(data.error || "No se pudo encontrar el usuario.");
-      setProfile(data.user);
-    } catch (lookupError) {
-      setError(lookupError instanceof Error ? lookupError.message : "Ha ocurrido un error.");
-    } finally {
-      setLoading(false);
-    }
+  const forget = useCallback((id: string) => {
+    setRecent((current) => {
+      const next = current.filter((item) => item.id !== id);
+      writeRecent(next);
+      return next;
+    });
+  }, []);
+
+  function clearRecent() {
+    setRecent([]);
+    writeRecent([]);
   }
 
-  function onWheel(event: React.WheelEvent<HTMLDivElement>) {
-    if (!profile) return;
+  // Todo el zoom pasa por aquí: al cambiar la escala la imagen puede dejar de
+  // desbordar, así que el desplazamiento se reencaja en el mismo paso.
+  const applyZoom = useCallback(
+    (next: number) => {
+      const scale = Math.min(4, Math.max(1, next));
+      zoomRef.current = scale;
+      setZoom(scale);
+      setPan((current) => clampPan(current, scale));
+    },
+    [clampPan],
+  );
+
+  const resetView = useCallback(() => {
+    zoomRef.current = 1;
+    setZoom(1);
+    setPan(NO_PAN);
+  }, []);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copyText = useCallback(async (text: string, token: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(token);
+    } catch {
+      setError("Este navegador no permite copiar automáticamente. Selecciona el texto a mano.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!profile || event.deltaY === 0) return;
+      event.preventDefault();
+      applyZoom(zoomRef.current + (event.deltaY < 0 ? 0.15 : -0.15));
+    };
+
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
+  }, [profile, applyZoom]);
+
+  function startPan(event: ReactPointerEvent<HTMLDivElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas || !canPan || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: pan };
+    setPanning(true);
+  }
+
+  function movePan(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setPan(
+      clampPan(
+        { x: drag.origin.x + (event.clientX - drag.startX), y: drag.origin.y + (event.clientY - drag.startY) },
+        zoomRef.current,
+      ),
+    );
+  }
+
+  function endPan(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setPanning(false);
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  }
+
+  function keyboardPan(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!canPan) return;
+    const step = event.shiftKey ? 60 : 20;
+    const offsets: Record<string, Pan> = {
+      ArrowLeft: { x: step, y: 0 },
+      ArrowRight: { x: -step, y: 0 },
+      ArrowUp: { x: 0, y: step },
+      ArrowDown: { x: 0, y: -step },
+    };
+    const offset = offsets[event.key];
+    if (!offset) return;
     event.preventDefault();
-    setZoom((current) => Math.min(4, Math.max(1, current + (event.deltaY < 0 ? 0.15 : -0.15))));
+    setPan((current) => clampPan({ x: current.x + offset.x, y: current.y + offset.y }, zoomRef.current));
+  }
+
+  function openRecent(entry: Profile) {
+    setError("");
+    setUserId(entry.id);
+    setImageReady(false);
+    resetView();
+    setProfile(entry);
+    remember(entry);
+    writeIdToUrl(entry.id);
+  }
+
+  const runLookup = useCallback(
+    async (id: string) => {
+      if (!ID_PATTERN.test(id)) {
+        setError("Introduce un ID válido de Discord (17–20 números).");
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      setProfile(null);
+      setImageReady(false);
+      resetView();
+
+      try {
+        const response = await fetch(`${LOOKUP_ENDPOINT}/${encodeURIComponent(id)}`, {
+          headers: { Accept: "application/json" },
+        });
+        const result = (await response.json()) as LookupResult;
+        if (!response.ok || !result.data) {
+          throw new Error(result.message || result.error || "No se pudo encontrar el usuario.");
+        }
+
+        const user = result.data;
+        const animated = user.avatar?.startsWith("a_");
+        const avatarUrl = user.avatar
+          ? `https://cdn.discordapp.com/avatars/${id}/${user.avatar}.${animated ? "gif" : "png"}?size=4096`
+          : user.defaultAvatarURL || user.avatarURL;
+
+        if (!avatarUrl) throw new Error("Esta cuenta no tiene un avatar público disponible.");
+        const found: Profile = {
+          id: user.id,
+          username: user.username,
+          globalName: user.global_name,
+          avatarUrl,
+        };
+        setProfile(found);
+        remember(found);
+        writeIdToUrl(found.id);
+      } catch (lookupError) {
+        setError(lookupError instanceof Error ? lookupError.message : "Ha ocurrido un error.");
+        writeIdToUrl("");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [remember, resetView],
+  );
+
+  // Enlace directo: /?id=123… busca ese perfil solo en la primera carga. La
+  // búsqueda arranca fuera del cuerpo del efecto para que la primera pintura no
+  // espere a la petición. Sin cleanup a propósito: en StrictMode (desarrollo)
+  // el efecto se ejecuta, se limpia y se vuelve a ejecutar antes de que el
+  // timeout llegue a dispararse, así que si cancelásemos el timer en el
+  // cleanup la segunda pasada lo encontraría con `autoLookupRef` ya en `true`
+  // y la búsqueda automática nunca llegaría a lanzarse.
+  useEffect(() => {
+    if (autoLookupRef.current) return;
+    autoLookupRef.current = true;
+    const initial = readIdFromUrl();
+    if (!initial) return;
+    window.setTimeout(() => void runLookup(initial), 0);
+  }, [runLookup]);
+
+  function lookup(event: FormEvent) {
+    event.preventDefault();
+    void runLookup(userId.trim());
   }
 
   async function downloadAvatar() {
@@ -114,68 +374,209 @@ export default function Home() {
         </form>
       </section>
 
-      <section className={`viewerCard ${profile ? "hasProfile" : ""} ${busy ? "isBusy" : ""}`} aria-live="polite" aria-busy={busy}>
-        <div className="viewerTop">
-          <div>
-            <span className="statusDot" />
-            <strong>{busy ? "Preparando avatar" : profile ? displayName : "Vista previa"}</strong>
-            {profile && <small>@{profile.username}</small>}
+      <div className="workspace">
+        <section className={`viewerCard ${profile ? "hasProfile" : ""} ${busy ? "isBusy" : ""}`} aria-live="polite" aria-busy={busy}>
+          <div className="viewerTop">
+            <div>
+              <span className="statusDot" />
+              <strong>{busy ? "Preparando avatar" : profile ? displayName : "Vista previa"}</strong>
+              {profile && <small>@{profile.username}</small>}
+            </div>
+            {profile && <span className="resolution">4096 px · máxima calidad</span>}
           </div>
-          {profile && <span className="resolution">4096 px · máxima calidad</span>}
-        </div>
 
-        <div className="canvas" onWheel={onWheel}>
-          {profile && (
-            <img
-              src={profile.avatarUrl}
-              alt={`Avatar ampliado de ${displayName}`}
-              className={imageReady ? "avatarImage isReady" : "avatarImage"}
-              style={{ transform: `scale(${zoom})` }}
-              onLoad={() => setImageReady(true)}
-              onError={() => {
-                setProfile(null);
-                setImageReady(false);
-                setError("No se pudo cargar la imagen del avatar.");
-              }}
-              draggable={false}
-            />
-          )}
-          {busy ? (
-            <div className="loadingState" role="status">
-              <div className="loaderVisual" aria-hidden="true">
-                <span className="loaderRing" />
-                <span className="loaderCore">Z</span>
-                <span className="loaderScan" />
+          <div
+            className={canvasClass}
+            ref={canvasRef}
+            onPointerDown={startPan}
+            onPointerMove={movePan}
+            onPointerUp={endPan}
+            onPointerCancel={endPan}
+            onDoubleClick={resetView}
+            onKeyDown={keyboardPan}
+            tabIndex={canPan ? 0 : -1}
+            role={canPan ? "application" : undefined}
+            aria-label={canPan ? "Lienzo del avatar: arrastra con el ratón o usa las flechas para moverte" : undefined}
+          >
+            {profile && (
+              <img
+                ref={imageRef}
+                src={profile.avatarUrl}
+                alt={`Avatar ampliado de ${displayName}`}
+                className={imageReady ? "avatarImage isReady" : "avatarImage"}
+                style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
+                onLoad={() => setImageReady(true)}
+                onError={() => {
+                  forget(profile.id);
+                  setProfile(null);
+                  setImageReady(false);
+                  resetView();
+                  setError("No se pudo cargar la imagen del avatar.");
+                }}
+                draggable={false}
+              />
+            )}
+            {busy ? (
+              <div className="loadingState" role="status">
+                <div className="loaderVisual" aria-hidden="true">
+                  <span className="loaderRing" />
+                  <span className="loaderCore">Z</span>
+                  <span className="loaderScan" />
+                </div>
+                <p>{loading ? "Buscando perfil público" : "Cargando máxima resolución"}</p>
+                <span>{loading ? "Conectando con Discord…" : "Preparando imagen de hasta 4096 px…"}</span>
+                <div className="loadingTrack" aria-hidden="true"><i /></div>
               </div>
-              <p>{loading ? "Buscando perfil público" : "Cargando máxima resolución"}</p>
-              <span>{loading ? "Conectando con Discord…" : "Preparando imagen de hasta 4096 px…"}</span>
-              <div className="loadingTrack" aria-hidden="true"><i /></div>
-            </div>
-          ) : !profile ? (
-            <div className="emptyState">
-              <div className="avatarPlaceholder"><span>?</span></div>
-              <p>Tu imagen aparecerá aquí</p>
-              <span>Lista para verla a máxima resolución</span>
-            </div>
-          ) : null}
-        </div>
+            ) : !profile ? (
+              <div className="emptyState">
+                <div className="avatarPlaceholder"><span>?</span></div>
+                <p>Tu imagen aparecerá aquí</p>
+                <span>Lista para verla a máxima resolución</span>
+              </div>
+            ) : null}
+            {canPan && <span className="panHint" aria-hidden="true">Arrastra para moverte · doble clic para centrar</span>}
+          </div>
 
-        <div className="viewerBottom">
-          <div className="zoomControls">
-            <button onClick={() => setZoom((z) => Math.max(1, z - 0.25))} disabled={!profile || zoom <= 1} aria-label="Alejar">−</button>
-            <input aria-label="Nivel de zoom" type="range" min="1" max="4" step="0.05" value={zoom} disabled={!profile} onChange={(e) => setZoom(Number(e.target.value))} />
-            <button onClick={() => setZoom((z) => Math.min(4, z + 0.25))} disabled={!profile || zoom >= 4} aria-label="Acercar">+</button>
-            <span>{zoomLabel}</span>
+          <div className="viewerBottom">
+            <div className="zoomControls">
+              <button onClick={() => applyZoom(zoom - 0.25)} disabled={!profile || zoom <= 1} aria-label="Alejar">−</button>
+              <input aria-label="Nivel de zoom" type="range" min="1" max="4" step="0.05" value={zoom} disabled={!profile} onChange={(e) => applyZoom(Number(e.target.value))} />
+              <button onClick={() => applyZoom(zoom + 0.25)} disabled={!profile || zoom >= 4} aria-label="Acercar">+</button>
+              <span>{zoomLabel}</span>
+            </div>
+            <div className="actions">
+              {profile && <a href={profile.avatarUrl} target="_blank" rel="noreferrer">Abrir original ↗</a>}
+              <button className="copyLink" onClick={() => profile && copyText(profile.avatarUrl, "link")} disabled={!profile}>
+                {copied === "link" ? "¡Copiado!" : "Copiar enlace"}
+              </button>
+              <button className="copyLink" onClick={() => profile && copyText(profile.id, "id")} disabled={!profile}>
+                {copied === "id" ? "¡Copiado!" : "Copiar ID"}
+              </button>
+              <button className="download" onClick={downloadAvatar} disabled={!profile}>Descargar</button>
+            </div>
           </div>
-          <div className="actions">
-            {profile && <a href={profile.avatarUrl} target="_blank" rel="noreferrer">Abrir original ↗</a>}
-            <button className="download" onClick={downloadAvatar} disabled={!profile}>Descargar</button>
+        </section>
+
+        <aside className="recentPanel" aria-labelledby="recent-title">
+          <div className="recentHead">
+            <h2 id="recent-title">Búsquedas recientes</h2>
+            {recent.length > 0 && (
+              <button type="button" className="clearRecent" onClick={clearRecent}>Borrar</button>
+            )}
           </div>
-        </div>
-      </section>
+          {recent.length === 0 ? (
+            <p className="recentEmpty">Tus últimas {RECENT_LIMIT} consultas aparecerán aquí, guardadas solo en este navegador.</p>
+          ) : (
+            <ul className="recentList">
+              {recent.map((entry) => (
+                <li key={entry.id} className={entry.id === profile?.id ? "recentRow isActive" : "recentRow"}>
+                  <button type="button" className="recentItem" onClick={() => openRecent(entry)}>
+                    <img src={entry.avatarUrl} alt="" loading="lazy" draggable={false} onError={() => forget(entry.id)} />
+                    <span className="recentMeta">
+                      <strong>{entry.globalName || entry.username}</strong>
+                      <small>{entry.id}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="recentCopy"
+                    onClick={() => copyText(entry.id, `recent:${entry.id}`)}
+                    title={`Copiar el ID ${entry.id}`}
+                    aria-label={`Copiar el ID de ${entry.globalName || entry.username}`}
+                  >
+                    {copied === `recent:${entry.id}` ? "✓" : "ID"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
+
+      <article className="seoContent">
+        <h2>Cómo ampliar una imagen de perfil de Discord</h2>
+        <p>
+          Discord muestra las fotos de perfil en un círculo diminuto de 128 × 128 píxeles, pero guarda en
+          su CDN una versión bastante más grande de la misma imagen. Esta herramienta pide esa versión
+          grande y te la muestra a pantalla completa, con zoom hasta el 400 % y arrastre con el botón
+          izquierdo para recorrerla. Son tres pasos:
+        </p>
+        <ol>
+          <li>Activa el <strong>Modo desarrollador</strong> en Discord: <code>Ajustes → Avanzado → Modo desarrollador</code>.</li>
+          <li>Haz clic derecho sobre el usuario y elige <strong>Copiar ID</strong> (en móvil, mantén pulsado su nombre).</li>
+          <li>Pega el ID arriba y pulsa <strong>Ver avatar</strong>. Ya puedes ampliarla, copiar el enlace o descargarla.</li>
+        </ol>
+
+        <h2>Qué resolución obtienes realmente</h2>
+        <p>
+          El CDN de Discord sirve la imagen en potencias de dos mediante el parámetro <code>?size=</code>.
+          ZoomDiscord pide siempre el tamaño máximo, pero la resolución real nunca supera la del archivo
+          que el usuario subió: si subió una imagen de 256 px, pedirla a 4096 no añade detalle que no
+          existía.
+        </p>
+        <table className="seoTable">
+          <thead>
+            <tr><th>Tamaño solicitado</th><th>Qué esperar</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>128 px</td><td>Lo que ves dentro de Discord</td></tr>
+            <tr><td>512 px</td><td>Suficiente para redes sociales</td></tr>
+            <tr><td>1024 px</td><td>El máximo real de la mayoría de avatares</td></tr>
+            <tr><td>4096 px</td><td>El máximo que admite el CDN</td></tr>
+          </tbody>
+        </table>
+
+        <h2>Preguntas frecuentes</h2>
+
+        <h3>¿Por qué no funciona con el nombre de usuario?</h3>
+        <p>
+          Porque la API pública de Discord no permite buscar personas por nombre de usuario, solo por ID
+          numérico: es una decisión de privacidad, para que nadie pueda rastrear a alguien sabiendo
+          únicamente cómo se llama. El ID, además, es estable y no cambia aunque la persona se cambie el
+          nombre. Cualquier web que prometa lo contrario está adivinando o te está pidiendo datos que no
+          debería.
+        </p>
+
+        <h3>¿Cómo copio el ID de un usuario?</h3>
+        <p>
+          Entra en <code>Ajustes → Avanzado</code> y activa el <strong>Modo desarrollador</strong>. A partir
+          de ahí, clic derecho sobre cualquier persona añade la opción <strong>Copiar ID de usuario</strong>
+          al final del menú. En Android e iPhone es igual, pero abriendo su perfil y usando el menú de tres
+          puntos. Cuidado con no confundirlo con el ID del servidor o el del mensaje: son números
+          parecidos, pero solo el de usuario identifica a una persona.
+        </p>
+
+        <h3>¿Es gratis? ¿Tengo que iniciar sesión?</h3>
+        <p>
+          Es gratis y no hay registro, ni cuenta, ni conexión con tu perfil de Discord. Desconfía de
+          cualquier herramienta que te pida la contraseña o el token: eso es un robo de cuenta, no un
+          visor de avatares.
+        </p>
+
+        <h3>¿Y los avatares animados?</h3>
+        <p>
+          Se detectan de forma automática. Cuando el usuario tiene Nitro y su avatar es un GIF, la descarga
+          conserva la animación en lugar de convertirla en una imagen fija.
+        </p>
+
+        <h3>¿Guardáis los IDs que consulto?</h3>
+        <p>
+          No hay servidores ni base de datos: la aplicación funciona entera en tu navegador y tu historial
+          de búsquedas se guarda solo en este dispositivo, con un botón para borrarlo cuando quieras. La
+          consulta del perfil sí viaja a una API pública de terceros (<code>japi.rest</code>), que es quien
+          responde con los datos que Discord publica.
+        </p>
+
+        <h3>¿Es legal ver el avatar de alguien?</h3>
+        <p>
+          Los avatares de Discord son información pública: cualquiera que comparta un servidor contigo ya
+          los ve. Ampliar una imagen pública no es distinto de verla dentro de la aplicación. Otra cosa es
+          redistribuirla o hacerla pasar por tuya, y eso no lo cubre ni la ley ni el sentido común.
+        </p>
+      </article>
 
       <footer>
-        <p>No necesitas iniciar sesión. No guardamos los IDs que consultas.</p>
+        <p>Sin registro. Sin base de datos. Tu historial se queda en este navegador.</p>
         <p>Herramienta independiente, no afiliada a Discord Inc.</p>
       </footer>
     </main>
