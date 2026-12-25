@@ -142,7 +142,6 @@ test("keeps accessible loading motion and a pannable zoom canvas", async () => {
   ]);
 
   assert.match(page, /aria-busy=\{busy\}/);
-  assert.match(page, /className="loadingState" role="status"/);
   assert.match(page, /addEventListener\("wheel", handleWheel, \{ passive: false \}\)/);
   assert.match(page, /event\.preventDefault\(\)/);
 

@@ -133,6 +133,13 @@ export default function Home() {
   const displayName = profile?.globalName || profile?.username || "Avatar de Discord";
   const zoomLabel = useMemo(() => `${Math.round(zoom * 100)}%`, [zoom]);
   const busy = loading || (!!profile && !imageReady);
+  const viewerStatus = loading
+    ? "Buscando perfil público"
+    : busy
+      ? "Cargando la imagen"
+      : profile
+        ? `Avatar de ${displayName} cargado`
+        : "";
   const canPan = !!profile && imageReady && zoom > 1;
   const canvasClass = ["canvas", canPan ? "canPan" : "", panning ? "isPanning" : ""].filter(Boolean).join(" ");
 
@@ -421,8 +428,13 @@ export default function Home() {
         </form>
       </section>
 
+      {/* Únicos avisos para lectores de pantalla: están siempre en la página para
+          que se anuncien, y no repiten cada cambio del zoom. */}
+      <p className="srOnly" role="status">{viewerStatus}</p>
+      <p className="srOnly" role="status">{copied ? "Copiado al portapapeles" : ""}</p>
+
       <div className="workspace">
-        <section className={`viewerCard ${profile ? "hasProfile" : ""} ${busy ? "isBusy" : ""}`} aria-live="polite" aria-busy={busy}>
+        <section className={`viewerCard ${profile ? "hasProfile" : ""} ${busy ? "isBusy" : ""}`} aria-busy={busy}>
           <div className="viewerTop">
             <div>
               <span className="statusDot" />
@@ -466,7 +478,7 @@ export default function Home() {
               />
             )}
             {busy ? (
-              <div className="loadingState" role="status">
+              <div className="loadingState" aria-hidden="true">
                 <div className="loaderVisual" aria-hidden="true">
                   <span className="loaderRing" />
                   <span className="loaderCore">Z</span>
@@ -489,7 +501,7 @@ export default function Home() {
           <div className="viewerBottom">
             <div className="zoomControls">
               <button onClick={() => applyZoom(zoom - 0.25)} disabled={!profile || zoom <= 1} aria-label="Alejar">−</button>
-              <input aria-label="Nivel de zoom" type="range" min="1" max="4" step="0.05" value={zoom} disabled={!profile} onChange={(e) => applyZoom(Number(e.target.value))} />
+              <input aria-label="Nivel de zoom" type="range" min="1" max="4" step="0.05" value={zoom} aria-valuetext={zoomLabel} disabled={!profile} onChange={(e) => applyZoom(Number(e.target.value))} />
               <button onClick={() => applyZoom(zoom + 0.25)} disabled={!profile || zoom >= 4} aria-label="Acercar">+</button>
               <span>{zoomLabel}</span>
             </div>
@@ -519,7 +531,7 @@ export default function Home() {
             <ul className="recentList">
               {recent.map((entry) => (
                 <li key={entry.id} className={entry.id === profile?.id ? "recentRow isActive" : "recentRow"}>
-                  <button type="button" className="recentItem" onClick={() => openRecent(entry)}>
+                  <button type="button" className="recentItem" aria-current={entry.id === profile?.id || undefined} onClick={() => openRecent(entry)}>
                     <img src={thumbnailUrl(entry.avatarUrl)} alt="" loading="lazy" draggable={false} />
                     <span className="recentMeta">
                       <strong>{entry.globalName || entry.username}</strong>
