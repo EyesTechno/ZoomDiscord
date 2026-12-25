@@ -153,6 +153,20 @@ test("abrir una búsqueda reciente descarta la consulta que estaba en marcha", a
   expect(savedIds()).toEqual([LUIS]);
 });
 
+test("un fallo al cargar imágenes no borra el historial", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
+  const { container } = render(<Home />);
+  container.querySelectorAll(".recentItem img").forEach((image) => fireEvent.error(image));
+  expect(savedIds()).toEqual([ANA, LUIS]);
+
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Ana"));
+  fireEvent.error(screen.getByAltText("Avatar ampliado de Ana"));
+  expect(savedIds()).toEqual([ANA, LUIS]);
+  // El ID queda escrito para poder repetir la consulta con un clic.
+  expect(screen.getByRole("alert").textContent).toMatch(/Ver avatar/);
+  expect(screen.getByLabelText<HTMLInputElement>("ID de usuario").value).toBe(ANA);
+});
+
 test("reabre una búsqueda reciente sin volver a consultar y permite borrar el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   render(<Home />);
