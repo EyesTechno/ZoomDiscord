@@ -125,6 +125,18 @@ test("busca automáticamente el ID del enlace directo", async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test("no se queda cargando al pulsar en el historial el avatar que ya está abierto", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana")]));
+  render(<Home />);
+  const entry = within(screen.getByRole("complementary")).getByText("Ana");
+  fireEvent.click(entry);
+  fireEvent.load(screen.getByAltText("Avatar ampliado de Ana"));
+
+  fireEvent.click(entry);
+  expect(screen.queryByText("Cargando máxima resolución")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /ver avatar/i }).disabled).toBe(false);
+});
+
 test("reabre una búsqueda reciente sin volver a consultar y permite borrar el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   render(<Home />);
