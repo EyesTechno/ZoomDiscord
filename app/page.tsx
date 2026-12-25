@@ -11,12 +11,14 @@ import {
 
 type LookupResult = {
   data?: {
-    id: string;
+    id?: string;
     username: string;
     global_name?: string | null;
     avatar?: string | null;
     avatarURL?: string | null;
     defaultAvatarURL?: string | null;
+    // Cuando Discord rechaza la consulta, su código de error llega aquí dentro.
+    code?: number;
   };
   message?: string;
   error?: string;
@@ -33,6 +35,8 @@ type Pan = { x: number; y: number };
 
 const LOOKUP_ENDPOINT = "https://japi.rest/discord/v1/user";
 const ID_PATTERN = /^\d{17,20}$/;
+// Códigos de Discord: usuario desconocido e ID fuera del rango posible.
+const UNKNOWN_USER_CODES = [10013, 50035];
 const RECENT_KEY = "zoomdiscord:recent";
 const RECENT_LIMIT = 10;
 const NO_PAN: Pan = { x: 0, y: 0 };
@@ -279,15 +283,16 @@ export default function Home() {
         }).catch(() => {
           throw new Error("No se pudo conectar con el servicio de consulta. Revisa tu conexión e inténtalo de nuevo.");
         });
-        if (response.status === 404) {
-          throw new Error("No existe ningún usuario con ese ID. Comprueba que lo has copiado entero.");
-        }
         if (response.status === 429) {
           throw new Error("Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.");
         }
         // Si el servicio está caído puede devolver HTML en lugar de JSON.
         const result = (await response.json().catch(() => null)) as LookupResult | null;
-        if (!response.ok || !result?.data) {
+        // El servicio responde 400, no 404, cuando el usuario no existe.
+        if (response.status === 404 || UNKNOWN_USER_CODES.includes(result?.data?.code ?? 0)) {
+          throw new Error("No existe ningún usuario con ese ID. Comprueba que lo has copiado entero.");
+        }
+        if (!response.ok || !result?.data?.id) {
           throw new Error(result?.message || result?.error || "El servicio de consulta no responde bien. Inténtalo más tarde.");
         }
 
@@ -299,7 +304,7 @@ export default function Home() {
 
         if (!avatarUrl) throw new Error("Esta cuenta no tiene un avatar público disponible.");
         const found: Profile = {
-          id: user.id,
+          id,
           username: user.username,
           globalName: user.global_name,
           avatarUrl,
