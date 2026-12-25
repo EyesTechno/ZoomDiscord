@@ -173,6 +173,9 @@ test("keeps the recent searches sidebar in localStorage only", async () => {
   assert.match(page, /window\.localStorage\.getItem\(RECENT_KEY\)/);
   assert.match(page, /window\.localStorage\.setItem\(RECENT_KEY/);
   assert.match(page, /slice\(0, RECENT_LIMIT\)/);
+  // En móvil solo se ve la miniatura, pero el botón no puede quedarse sin nombre.
+  const css = await readFile(sourceUrl("app/globals.css"), "utf8");
+  assert.doesNotMatch(css, /\.recentMeta \{[^}]*display: none/);
   // El historial no puede salir del navegador: ni API propia ni base de datos.
   assert.doesNotMatch(page, /fetch\s*\(\s*["'`]\/api\//);
   assert.doesNotMatch(page, /indexedDB|sessionStorage|document\.cookie/);
