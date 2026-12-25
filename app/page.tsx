@@ -140,14 +140,6 @@ export default function Home() {
     });
   }, []);
 
-  const forget = useCallback((id: string) => {
-    setRecent((current) => {
-      const next = current.filter((item) => item.id !== id);
-      writeRecent(next);
-      return next;
-    });
-  }, []);
-
   function clearRecent() {
     setRecent([]);
     writeRecent([]);
@@ -445,11 +437,10 @@ export default function Home() {
                 style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
                 onLoad={() => setImageReady(true)}
                 onError={() => {
-                  forget(profile.id);
                   setProfile(null);
                   setImageReady(false);
                   resetView();
-                  setError("No se pudo cargar la imagen del avatar.");
+                  setError("No se pudo cargar la imagen. Si ha cambiado de avatar, pulsa “Ver avatar” para actualizarla.");
                 }}
                 draggable={false}
               />
@@ -509,7 +500,7 @@ export default function Home() {
               {recent.map((entry) => (
                 <li key={entry.id} className={entry.id === profile?.id ? "recentRow isActive" : "recentRow"}>
                   <button type="button" className="recentItem" onClick={() => openRecent(entry)}>
-                    <img src={entry.avatarUrl} alt="" loading="lazy" draggable={false} onError={() => forget(entry.id)} />
+                    <img src={entry.avatarUrl} alt="" loading="lazy" draggable={false} />
                     <span className="recentMeta">
                       <strong>{entry.globalName || entry.username}</strong>
                       <small>{entry.id}</small>
