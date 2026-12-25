@@ -4,6 +4,14 @@ Visor estático de avatares públicos de Discord. Toda la lógica se ejecuta en 
 
 La consulta se hace directamente contra el endpoint público con CORS de `japi.rest`. La imagen se carga desde el CDN oficial de Discord y solo se descarga cuando el usuario pulsa **Descargar**.
 
+**Web:** https://eyestechno.github.io/ZoomDiscord/
+
+## Cómo se usa
+
+1. En Discord, activa **Ajustes → Avanzado → Modo desarrollador**.
+2. Haz clic derecho sobre el usuario y elige **Copiar ID**.
+3. Pega el ID en la web y pulsa **Ver avatar**.
+
 ## Funcionalidad
 
 - **Zoom** hasta el 400 % con la rueda del ratón o el control deslizante.
