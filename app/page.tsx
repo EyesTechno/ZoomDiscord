@@ -276,10 +276,19 @@ export default function Home() {
       try {
         const response = await fetch(`${LOOKUP_ENDPOINT}/${encodeURIComponent(id)}`, {
           headers: { Accept: "application/json" },
+        }).catch(() => {
+          throw new Error("No se pudo conectar con el servicio de consulta. Revisa tu conexión e inténtalo de nuevo.");
         });
-        const result = (await response.json()) as LookupResult;
-        if (!response.ok || !result.data) {
-          throw new Error(result.message || result.error || "No se pudo encontrar el usuario.");
+        if (response.status === 404) {
+          throw new Error("No existe ningún usuario con ese ID. Comprueba que lo has copiado entero.");
+        }
+        if (response.status === 429) {
+          throw new Error("Demasiadas consultas seguidas. Espera un momento y vuelve a intentarlo.");
+        }
+        // Si el servicio está caído puede devolver HTML en lugar de JSON.
+        const result = (await response.json().catch(() => null)) as LookupResult | null;
+        if (!response.ok || !result?.data) {
+          throw new Error(result?.message || result?.error || "El servicio de consulta no responde bien. Inténtalo más tarde.");
         }
 
         const user = result.data;
