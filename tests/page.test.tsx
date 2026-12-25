@@ -51,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test("busca un ID, muestra el avatar y lo guarda en el historial y en la URL", async () => {
@@ -175,6 +176,25 @@ test("el zoom sigue al desplazamiento: salto con la rueda, suave con el trackpad
 
   for (let index = 0; index < 10; index += 1) fireEvent.wheel(canvas, { deltaY: -4 });
   expect(screen.getByText("116%")).toBeTruthy();
+});
+
+test("no guarda como imagen una respuesta de error del CDN", async () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana")]));
+  const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
+  const clickLink = vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+  URL.createObjectURL = () => "blob:avatar";
+  URL.revokeObjectURL = () => {};
+  render(<Home />);
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Ana"));
+
+  fetchMock.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+  fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+  await waitFor(() => expect(openWindow).toHaveBeenCalledWith(avatarUrl(ANA), "_blank", "noopener,noreferrer"));
+  expect(clickLink).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValueOnce(new Response("imagen", { headers: { "Content-Type": "image/png" } }));
+  fireEvent.click(screen.getByRole("button", { name: "Descargar" }));
+  await waitFor(() => expect(clickLink).toHaveBeenCalledTimes(1));
 });
 
 test("un fallo al cargar imágenes no borra el historial", () => {

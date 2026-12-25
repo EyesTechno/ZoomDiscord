@@ -365,6 +365,7 @@ export default function Home() {
     if (!profile) return;
     try {
       const response = await fetch(profile.avatarUrl);
+      if (!response.ok) throw new Error(`El CDN respondió ${response.status}`);
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
