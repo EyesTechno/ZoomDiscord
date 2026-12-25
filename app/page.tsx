@@ -357,7 +357,7 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="eyebrow">VISOR DE AVATARES</div>
         <h1>Tu avatar de Discord,<br /><em>sin perder detalle.</em></h1>
-        <p className="intro">Pega un ID de usuario y visualiza su foto de perfil en la máxima resolución disponible.</p>
+        <p className="intro">Pega un ID y descubre cada detalle de cualquier avatar de Discord.</p>
 
         <form className="lookup" onSubmit={lookup} noValidate>
           <label htmlFor="discord-id">ID de usuario</label>
