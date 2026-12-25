@@ -224,7 +224,19 @@ export default function Home() {
   }
 
   function keyboardPan(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (!canPan) return;
+    if (!canPan || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Equivalente con teclado del doble clic y de los botones de zoom.
+    const shortcuts: Record<string, () => void> = {
+      "0": resetView,
+      "+": () => applyZoom(zoomRef.current + 0.25),
+      "-": () => applyZoom(zoomRef.current - 0.25),
+    };
+    const shortcut = shortcuts[event.key];
+    if (shortcut) {
+      event.preventDefault();
+      shortcut();
+      return;
+    }
     const step = event.shiftKey ? 60 : 20;
     const offsets: Record<string, Pan> = {
       ArrowLeft: { x: step, y: 0 },
@@ -396,7 +408,7 @@ export default function Home() {
             onKeyDown={keyboardPan}
             tabIndex={canPan ? 0 : -1}
             role={canPan ? "application" : undefined}
-            aria-label={canPan ? "Lienzo del avatar: arrastra con el ratón o usa las flechas para moverte" : undefined}
+            aria-label={canPan ? "Lienzo del avatar: arrastra con el ratón o usa las flechas para moverte; más y menos cambian el zoom y cero centra la imagen" : undefined}
           >
             {profile && (
               <img
