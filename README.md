@@ -19,6 +19,7 @@ La consulta se hace directamente contra el endpoint público con CORS de `japi.r
 - **Historial local** de las 10 últimas búsquedas en el panel lateral, guardado solo en `localStorage`. Cada entrada se puede reabrir al instante o copiar su ID.
 - **Enlace directo**: `?id=123456789012345678` busca ese perfil automáticamente al cargar, y la URL se actualiza al consultar para poder compartirla.
 - **Copiar** el enlace original de la imagen o el ID del usuario, y descarga en PNG o GIF según el avatar.
+- **Atajos de teclado**: con la imagen ampliada, + y - cambian el zoom y 0 la centra.
 
 ## Requisitos
 
