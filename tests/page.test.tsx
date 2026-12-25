@@ -197,6 +197,17 @@ test("no guarda como imagen una respuesta de error del CDN", async () => {
   await waitFor(() => expect(clickLink).toHaveBeenCalledTimes(1));
 });
 
+test("muestra la resolución real de la imagen, no la que se pidió", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana")]));
+  render(<Home />);
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Ana"));
+  const image = screen.getByAltText("Avatar ampliado de Ana");
+  Object.defineProperties(image, { naturalWidth: { value: 338 }, naturalHeight: { value: 338 } });
+  expect(screen.queryByText(/tamaño original/)).toBeNull();
+  fireEvent.load(image);
+  expect(screen.getByText("338 × 338 px · tamaño original")).toBeTruthy();
+});
+
 test("un fallo al cargar imágenes no borra el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   const { container } = render(<Home />);
