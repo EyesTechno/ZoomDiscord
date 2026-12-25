@@ -217,4 +217,8 @@ footer { display: flex; justify-content: space-between; color: #8d909a; font-siz
   footer { display: block; line-height: 1.7; }
 }
 
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  /* Su animación termina oculta: sin ella, el aviso se queda fijo mientras hay zoom. */
+  .panHint { animation: none; opacity: 1; }
+}
