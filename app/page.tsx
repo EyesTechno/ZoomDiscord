@@ -100,6 +100,10 @@ function wheelZoomStep(event: WheelEvent): number {
   return event.deltaY < 0 ? amount : -amount;
 }
 
+function clampZoom(value: number): number {
+  return Math.min(4, Math.max(1, value));
+}
+
 function writeRecent(list: Profile[]) {
   try {
     window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
@@ -111,9 +115,12 @@ function writeRecent(list: Profile[]) {
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origin: Pan } | null>(null);
+  // Punteros apoyados en el visor y estado de la imagen al empezar el gesto.
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const gestureRef = useRef<{ x: number; y: number; distance: number; zoom: number; pan: Pan } | null>(null);
   // El listener de la rueda no se recrea en cada cambio de zoom: lee el valor de aquí.
   const zoomRef = useRef(1);
+  const panRef = useRef(NO_PAN);
   const autoLookupRef = useRef(false);
   const lookupRef = useRef<AbortController | null>(null);
   const [userId, setUserId] = useState(readIdFromUrl);
@@ -140,8 +147,9 @@ export default function Home() {
       : profile
         ? `Avatar de ${displayName} cargado`
         : "";
-  const canPan = !!profile && imageReady && zoom > 1;
-  const canvasClass = ["canvas", canPan ? "canPan" : "", panning ? "isPanning" : ""].filter(Boolean).join(" ");
+  const canPinch = !!profile && imageReady;
+  const canPan = canPinch && zoom > 1;
+  const canvasClass = ["canvas", canPinch ? "canPinch" : "", canPan ? "canPan" : "", panning ? "isPanning" : ""].filter(Boolean).join(" ");
 
   const clampPan = useCallback((next: Pan, scale: number): Pan => {
     const canvas = canvasRef.current;
@@ -168,21 +176,30 @@ export default function Home() {
     writeRecent([]);
   }
 
-  // Todo el zoom pasa por aquí: al cambiar la escala la imagen puede dejar de
+  const movePanTo = useCallback(
+    (next: Pan, scale: number) => {
+      panRef.current = clampPan(next, scale);
+      setPan(panRef.current);
+    },
+    [clampPan],
+  );
+
+  // Rueda, botones, teclado y control deslizante pasan por aquí: al cambiar la escala la imagen puede dejar de
   // desbordar, así que el desplazamiento se reencaja en el mismo paso.
   const applyZoom = useCallback(
     (next: number) => {
-      const scale = Math.min(4, Math.max(1, next));
+      const scale = clampZoom(next);
       zoomRef.current = scale;
       setZoom(scale);
-      setPan((current) => clampPan(current, scale));
+      movePanTo(panRef.current, scale);
     },
-    [clampPan],
+    [movePanTo],
   );
 
   const resetView = useCallback(() => {
     zoomRef.current = 1;
     setZoom(1);
+    panRef.current = NO_PAN;
     setPan(NO_PAN);
   }, []);
 
@@ -215,32 +232,83 @@ export default function Home() {
     return () => canvas.removeEventListener("wheel", handleWheel);
   }, [profile, applyZoom]);
 
-  function startPan(event: ReactPointerEvent<HTMLDivElement>) {
+  // Con dos dedos en el visor, el navegador no debe desplazar la página: si lo
+  // hiciera, cancelaría los punteros a mitad del gesto. Con uno no se toca.
+  useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !canPan || event.button !== 0) return;
-    canvas.setPointerCapture(event.pointerId);
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: pan };
-    setPanning(true);
+    if (!canvas) return;
+    const keepPinch = (event: TouchEvent) => {
+      if (pointersRef.current.size > 1 && event.cancelable) event.preventDefault();
+    };
+    canvas.addEventListener("touchstart", keepPinch, { passive: false });
+    canvas.addEventListener("touchmove", keepPinch, { passive: false });
+    return () => {
+      canvas.removeEventListener("touchstart", keepPinch);
+      canvas.removeEventListener("touchmove", keepPinch);
+    };
+  }, []);
+
+  // Punto medio y separación de los dos primeros punteros; con uno solo, su
+  // posición y separación cero.
+  function readPointers() {
+    const [first, second = first] = [...pointersRef.current.values()];
+    return {
+      x: (first.x + second.x) / 2,
+      y: (first.y + second.y) / 2,
+      distance: Math.hypot(first.x - second.x, first.y - second.y),
+    };
+  }
+
+  // Al apoyar o levantar un dedo, el gesto sigue desde lo que se ve en ese
+  // momento: así la imagen no salta al pasar de dos dedos a uno.
+  function restartGesture() {
+    const count = pointersRef.current.size;
+    gestureRef.current = count > 0 ? { ...readPointers(), zoom: zoomRef.current, pan: panRef.current } : null;
+    setPanning(count > 1 || (count === 1 && zoomRef.current > 1));
+  }
+
+  function startPan(event: ReactPointerEvent<HTMLDivElement>) {
+    // Sin ampliar, un dedo desplaza la página, pero hay que seguirlo por si llega el segundo.
+    const allowed = event.pointerType === "touch" ? canPinch : canPan;
+    if (!allowed || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    restartGesture();
   }
 
   function movePan(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    setPan(
-      clampPan(
-        { x: drag.origin.x + (event.clientX - drag.startX), y: drag.origin.y + (event.clientY - drag.startY) },
-        zoomRef.current,
-      ),
+    const start = gestureRef.current;
+    if (!start || !pointersRef.current.has(event.pointerId)) return;
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const now = readPointers();
+
+    if (start.distance === 0 || now.distance === 0) {
+      movePanTo({ x: start.pan.x + now.x - start.x, y: start.pan.y + now.y - start.y }, zoomRef.current);
+      return;
+    }
+
+    // El punto de la imagen que estaba entre los dedos sigue entre los dedos.
+    const scale = clampZoom(start.zoom * (now.distance / start.distance));
+    const ratio = scale / start.zoom;
+    const box = event.currentTarget.getBoundingClientRect();
+    const centerX = box.left + box.width / 2;
+    const centerY = box.top + box.height / 2;
+    zoomRef.current = scale;
+    setZoom(scale);
+    movePanTo(
+      {
+        x: now.x - centerX - (start.x - centerX - start.pan.x) * ratio,
+        y: now.y - centerY - (start.y - centerY - start.pan.y) * ratio,
+      },
+      scale,
     );
   }
 
   function endPan(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setPanning(false);
-    const canvas = canvasRef.current;
-    if (canvas?.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    if (!pointersRef.current.delete(event.pointerId)) return;
+    restartGesture();
+    const canvas = event.currentTarget;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
 
   function keyboardPan(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -267,7 +335,7 @@ export default function Home() {
     const offset = offsets[event.key];
     if (!offset) return;
     event.preventDefault();
-    setPan((current) => clampPan({ x: current.x + offset.x, y: current.y + offset.y }, zoomRef.current));
+    movePanTo({ x: panRef.current.x + offset.x, y: panRef.current.y + offset.y }, zoomRef.current);
   }
 
   function openRecent(entry: Profile) {
