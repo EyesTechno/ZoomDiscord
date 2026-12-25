@@ -63,6 +63,11 @@ function readRecent(): Profile[] {
   }
 }
 
+// En el historial la imagen mide 38 px: no hace falta bajar la de 4096.
+function thumbnailUrl(avatarUrl: string): string {
+  return avatarUrl.replace("?size=4096", "?size=128");
+}
+
 function readIdFromUrl(): string {
   try {
     const id = new URLSearchParams(window.location.search).get("id") ?? "";
@@ -500,7 +505,7 @@ export default function Home() {
               {recent.map((entry) => (
                 <li key={entry.id} className={entry.id === profile?.id ? "recentRow isActive" : "recentRow"}>
                   <button type="button" className="recentItem" onClick={() => openRecent(entry)}>
-                    <img src={entry.avatarUrl} alt="" loading="lazy" draggable={false} />
+                    <img src={thumbnailUrl(entry.avatarUrl)} alt="" loading="lazy" draggable={false} />
                     <span className="recentMeta">
                       <strong>{entry.globalName || entry.username}</strong>
                       <small>{entry.id}</small>
