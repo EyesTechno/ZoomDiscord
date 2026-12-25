@@ -64,3 +64,11 @@ Las rutas de los assets se generan relativas (`base: "./"` en `vite.config.ts`),
 - El contenido y el FAQ se renderizan con la aplicación; el `<head>` incluye `canonical`, Open Graph absoluto y datos estructurados `WebApplication` + `FAQPage`.
 - La hoja de estilos se enlaza desde el `<head>` y las fuentes se declaran con `@font-face` en el CSS (solo subset latino, en `app/fonts/`). Así la primera pintura ya llega con estilos y tipografía, sin destello ni salto.
 - El parámetro `?id=` usa `replaceState` y no genera URLs canónicas alternativas.
+
+## Privacidad y limitaciones
+
+- El ID consultado se envía a `japi.rest`, un servicio de terceros.
+- El historial se guarda solo en tu navegador y se puede borrar.
+- Solo se puede buscar por ID, no por nombre de usuario.
+- La resolución real depende de la imagen que subió el usuario.
+- Proyecto independiente, no afiliado a Discord Inc.
