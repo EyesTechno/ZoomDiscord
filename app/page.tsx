@@ -122,6 +122,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [imageReady, setImageReady] = useState(false);
+  const [imageSize, setImageSize] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Pan>(NO_PAN);
   const [panning, setPanning] = useState(false);
@@ -428,7 +429,7 @@ export default function Home() {
               <strong>{busy ? "Preparando avatar" : profile ? displayName : "Vista previa"}</strong>
               {profile && <small>@{profile.username}</small>}
             </div>
-            {profile && <span className="resolution">4096 px · máxima calidad</span>}
+            {profile && imageReady && <span className="resolution">{imageSize} · tamaño original</span>}
           </div>
 
           <div
@@ -451,7 +452,10 @@ export default function Home() {
                 alt={`Avatar ampliado de ${displayName}`}
                 className={imageReady ? "avatarImage isReady" : "avatarImage"}
                 style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
-                onLoad={() => setImageReady(true)}
+                onLoad={({ currentTarget }) => {
+                  setImageSize(`${currentTarget.naturalWidth} × ${currentTarget.naturalHeight} px`);
+                  setImageReady(true);
+                }}
                 onError={() => {
                   setProfile(null);
                   setImageReady(false);
