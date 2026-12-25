@@ -161,6 +161,22 @@ test("el historial pide miniaturas y no la imagen a tamaño completo", () => {
   expect(sources).toEqual([`https://cdn.discordapp.com/avatars/${ANA}/hash.png?size=128`, byDefault.avatarUrl]);
 });
 
+test("el zoom sigue al desplazamiento: salto con la rueda, suave con el trackpad", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana")]));
+  const { container } = render(<Home />);
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Ana"));
+  fireEvent.load(screen.getByAltText("Avatar ampliado de Ana"));
+  const canvas = container.querySelector(".canvas")!;
+
+  fireEvent.wheel(canvas, { deltaY: -100 });
+  expect(screen.getByText("115%")).toBeTruthy();
+  fireEvent.wheel(canvas, { deltaY: 100 });
+  expect(screen.getByText("100%")).toBeTruthy();
+
+  for (let index = 0; index < 10; index += 1) fireEvent.wheel(canvas, { deltaY: -4 });
+  expect(screen.getByText("116%")).toBeTruthy();
+});
+
 test("un fallo al cargar imágenes no borra el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   const { container } = render(<Home />);

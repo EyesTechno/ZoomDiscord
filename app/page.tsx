@@ -90,6 +90,16 @@ function writeIdToUrl(id: string) {
   }
 }
 
+// Una rueda de ratón da saltos grandes y un trackpad, muchos pequeños: el paso
+// sigue al desplazamiento, con el tope de un salto de rueda.
+function wheelZoomStep(event: WheelEvent): number {
+  const inPixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
+  // El gesto de pellizcar llega como rueda con ctrlKey y valores muy bajos.
+  const perPixel = event.ctrlKey ? 0.01 : 0.004;
+  const amount = inPixels ? Math.min(0.15, Math.abs(event.deltaY) * perPixel) : 0.15;
+  return event.deltaY < 0 ? amount : -amount;
+}
+
 function writeRecent(list: Profile[]) {
   try {
     window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
@@ -190,7 +200,7 @@ export default function Home() {
     const handleWheel = (event: WheelEvent) => {
       if (!profile || event.deltaY === 0) return;
       event.preventDefault();
-      applyZoom(zoomRef.current + (event.deltaY < 0 ? 0.15 : -0.15));
+      applyZoom(zoomRef.current + wheelZoomStep(event));
     };
 
     canvas.addEventListener("wheel", handleWheel, { passive: false });
