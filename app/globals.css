@@ -206,6 +206,8 @@ footer { display: flex; justify-content: space-between; color: #8d909a; font-siz
   h1 { font-size: 48px; }
   .intro { font-size: 14px; }
   .inputRow { display: grid; grid-template-columns: auto 1fr; }
+  /* Por debajo de 16 px, Safari en iOS amplía la página al tocar el campo. */
+  .inputRow input { font-size: 16px; }
   .inputRow button { grid-column: 1 / -1; justify-content: center; margin-top: 7px; }
   .formMeta span:first-child { max-width: 80%; }
   .viewerTop small, .resolution { display: none; }
