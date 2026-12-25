@@ -153,6 +153,14 @@ test("abrir una búsqueda reciente descarta la consulta que estaba en marcha", a
   expect(savedIds()).toEqual([LUIS]);
 });
 
+test("el historial pide miniaturas y no la imagen a tamaño completo", () => {
+  const byDefault = { ...profile(LUIS, "Luis"), avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png" };
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), byDefault]));
+  const { container } = render(<Home />);
+  const sources = [...container.querySelectorAll(".recentItem img")].map((image) => image.getAttribute("src"));
+  expect(sources).toEqual([`https://cdn.discordapp.com/avatars/${ANA}/hash.png?size=128`, byDefault.avatarUrl]);
+});
+
 test("un fallo al cargar imágenes no borra el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   const { container } = render(<Home />);
