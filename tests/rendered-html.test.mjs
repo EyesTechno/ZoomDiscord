@@ -157,6 +157,8 @@ test("keeps accessible loading motion and a pannable zoom canvas", async () => {
   assert.match(css, /\.canvas\.isPanning img \{ transition: none; \}/);
 
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.match(css, /\*, \*::before, \*::after \{[^}]*animation-iteration-count: 1/);
+  assert.match(css, /\.panHint \{ animation: none; opacity: 1; \}/);
   assert.match(css, /overscroll-behavior:\s*contain/);
   assert.match(css, /@keyframes avatarReveal/);
   assert.match(css, /scrollbar-color:\s*#4d5260 #0b0c0f/);
