@@ -208,6 +208,30 @@ test("muestra la resolución real de la imagen, no la que se pidió", () => {
   expect(screen.getByText("338 × 338 px · tamaño original")).toBeTruthy();
 });
 
+test("anuncia la carga y las copias a lectores de pantalla, pero no cada paso del zoom", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+  fetchMock.mockResolvedValue(userReply(ANA, "Ana"));
+  const { container } = render(<Home />);
+  // Las regiones existen antes de que haya nada que anunciar.
+  const [viewer, clipboard] = screen.getAllByRole("status");
+  expect(viewer.textContent).toBe("");
+
+  search(ANA);
+  expect(viewer.textContent).toBe("Buscando perfil público");
+  const image = await screen.findByAltText("Avatar ampliado de Ana");
+  expect(viewer.textContent).toBe("Cargando la imagen");
+  fireEvent.load(image);
+  expect(viewer.textContent).toBe("Avatar de Ana cargado");
+
+  fireEvent.change(screen.getByLabelText("Nivel de zoom"), { target: { value: "2" } });
+  expect(screen.getByLabelText("Nivel de zoom").getAttribute("aria-valuetext")).toBe("200%");
+  expect(viewer.textContent).toBe("Avatar de Ana cargado");
+  expect(container.querySelector("[aria-live]")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Copiar el ID de Ana" }));
+  await waitFor(() => expect(clipboard.textContent).toBe("Copiado al portapapeles"));
+});
+
 test("un fallo al cargar imágenes no borra el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   const { container } = render(<Home />);
