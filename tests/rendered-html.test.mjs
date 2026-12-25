@@ -160,7 +160,9 @@ test("keeps accessible loading motion and a pannable zoom canvas", async () => {
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /\*, \*::before, \*::after \{[^}]*animation-iteration-count: 1/);
   assert.match(css, /\.panHint \{ animation: none; opacity: 1; \}/);
-  assert.match(css, /overscroll-behavior:\s*contain/);
+  // El visor no puede atrapar el desplazamiento de la página con un dedo.
+  assert.doesNotMatch(css, /overscroll-behavior/);
+  assert.match(css, /\.canvas\.canPinch \{ touch-action: pan-x pan-y; \}/);
   assert.match(css, /@keyframes avatarReveal/);
   assert.match(css, /scrollbar-color:\s*#4d5260 #0b0c0f/);
   assert.match(css, /scrollbar-width:\s*thin/);

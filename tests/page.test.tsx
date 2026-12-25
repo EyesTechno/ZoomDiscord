@@ -232,6 +232,50 @@ test("anuncia la carga y las copias a lectores de pantalla, pero no cada paso de
   await waitFor(() => expect(clipboard.textContent).toBe("Copiado al portapapeles"));
 });
 
+test("pellizcar amplía entre los dedos, respeta los límites y no salta al levantar uno", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana")]));
+  const { container } = render(<Home />);
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Ana"));
+  const image = screen.getByAltText<HTMLImageElement>("Avatar ampliado de Ana");
+  const canvas = container.querySelector<HTMLDivElement>(".canvas")!;
+  // jsdom no calcula tamaños: un lienzo de 400 px con la imagen de 300 px.
+  Object.defineProperties(canvas, { clientWidth: { value: 400 }, clientHeight: { value: 400 } });
+  Object.defineProperties(image, { offsetWidth: { value: 300 }, offsetHeight: { value: 300 } });
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400);
+  canvas.setPointerCapture = () => {};
+  canvas.hasPointerCapture = () => false;
+  fireEvent.load(image);
+
+  const touch = (pointerId: number, clientX: number, clientY = 200) => ({ pointerId, clientX, clientY, pointerType: "touch" });
+  const view = () => image.style.transform;
+
+  // Un dedo sin ampliar no mueve nada: es el desplazamiento de la página.
+  fireEvent.pointerDown(canvas, touch(1, 200));
+  fireEvent.pointerMove(canvas, touch(1, 220));
+  expect(view()).toBe("translate3d(0px, 0px, 0) scale(1)");
+
+  // De 100 a 200 px de separación: el doble, con el punto medio en x = 270.
+  fireEvent.pointerDown(canvas, touch(2, 320));
+  fireEvent.pointerMove(canvas, touch(1, 170));
+  fireEvent.pointerMove(canvas, touch(2, 370));
+  expect(view()).toBe("translate3d(-70px, 0px, 0) scale(2)");
+
+  // Al levantar uno, el otro arrastra desde donde estaba la imagen.
+  fireEvent.pointerUp(canvas, touch(2, 370));
+  expect(view()).toBe("translate3d(-70px, 0px, 0) scale(2)");
+  fireEvent.pointerMove(canvas, touch(1, 180));
+  expect(view()).toBe("translate3d(-60px, 0px, 0) scale(2)");
+
+  fireEvent.pointerDown(canvas, touch(3, 190));
+  fireEvent.pointerMove(canvas, touch(3, 390));
+  expect(screen.getByText("400%")).toBeTruthy();
+  const beforeCancel = view();
+  fireEvent.pointerCancel(canvas, touch(3, 390));
+  fireEvent.pointerCancel(canvas, touch(1, 180));
+  fireEvent.pointerMove(canvas, touch(1, 50));
+  expect(view()).toBe(beforeCancel);
+});
+
 test("un fallo al cargar imágenes no borra el historial", () => {
   window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
   const { container } = render(<Home />);

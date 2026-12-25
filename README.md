@@ -14,8 +14,8 @@ La consulta se hace directamente contra el endpoint público con CORS de `japi.r
 
 ## Funcionalidad
 
-- **Zoom** hasta el 400 % con la rueda del ratón o el control deslizante.
-- **Paneo** arrastrando con el botón izquierdo; doble clic centra la imagen y las flechas del teclado también la mueven.
+- **Zoom** hasta el 400 % con la rueda del ratón, el control deslizante o pellizcando con dos dedos en pantallas táctiles.
+- **Paneo** arrastrando con el botón izquierdo o con un dedo; doble clic centra la imagen y las flechas del teclado también la mueven.
 - **Historial local** de las 10 últimas búsquedas en el panel lateral, guardado solo en `localStorage`. Cada entrada se puede reabrir al instante o copiar su ID.
 - **Enlace directo**: `?id=123456789012345678` busca ese perfil automáticamente al cargar, y la URL se actualiza al consultar para poder compartirla.
 - **Copiar** el enlace original de la imagen o el ID del usuario, y descarga en PNG o GIF según el avatar.
