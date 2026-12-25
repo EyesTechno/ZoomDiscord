@@ -257,7 +257,8 @@ export default function Home() {
   function openRecent(entry: Profile) {
     setError("");
     setUserId(entry.id);
-    setImageReady(false);
+    // Si ya es la imagen en pantalla, el navegador no vuelve a emitir `load`.
+    if (entry.avatarUrl !== profile?.avatarUrl) setImageReady(false);
     resetView();
     setProfile(entry);
     remember(entry);
