@@ -100,6 +100,7 @@ export default function Home() {
   // El listener de la rueda no se recrea en cada cambio de zoom: lee el valor de aquí.
   const zoomRef = useRef(1);
   const autoLookupRef = useRef(false);
+  const lookupRef = useRef<AbortController | null>(null);
   const [userId, setUserId] = useState(readIdFromUrl);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recent, setRecent] = useState<Profile[]>(readRecent);
@@ -255,6 +256,9 @@ export default function Home() {
   }
 
   function openRecent(entry: Profile) {
+    // Una consulta a medias no debe sustituir después al avatar elegido.
+    lookupRef.current?.abort();
+    setLoading(false);
     setError("");
     setUserId(entry.id);
     // Si ya es la imagen en pantalla, el navegador no vuelve a emitir `load`.
@@ -272,6 +276,10 @@ export default function Home() {
         return;
       }
 
+      lookupRef.current?.abort();
+      const controller = new AbortController();
+      lookupRef.current = controller;
+
       setLoading(true);
       setError("");
       setProfile(null);
@@ -281,6 +289,7 @@ export default function Home() {
       try {
         const response = await fetch(`${LOOKUP_ENDPOINT}/${encodeURIComponent(id)}`, {
           headers: { Accept: "application/json" },
+          signal: controller.signal,
         }).catch(() => {
           throw new Error("No se pudo conectar con el servicio de consulta. Revisa tu conexión e inténtalo de nuevo.");
         });
@@ -289,6 +298,7 @@ export default function Home() {
         }
         // Si el servicio está caído puede devolver HTML en lugar de JSON.
         const result = (await response.json().catch(() => null)) as LookupResult | null;
+        if (controller.signal.aborted) return;
         // El servicio responde 400, no 404, cuando el usuario no existe.
         if (response.status === 404 || UNKNOWN_USER_CODES.includes(result?.data?.code ?? 0)) {
           throw new Error("No existe ningún usuario con ese ID. Comprueba que lo has copiado entero.");
@@ -314,10 +324,11 @@ export default function Home() {
         remember(found);
         writeIdToUrl(found.id);
       } catch (lookupError) {
+        if (controller.signal.aborted) return;
         setError(lookupError instanceof Error ? lookupError.message : "Ha ocurrido un error.");
         writeIdToUrl("");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [remember, resetView],

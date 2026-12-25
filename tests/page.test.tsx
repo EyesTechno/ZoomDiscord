@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Home from "../app/page";
 
@@ -135,6 +135,22 @@ test("no se queda cargando al pulsar en el historial el avatar que ya está abie
   fireEvent.click(entry);
   expect(screen.queryByText("Cargando máxima resolución")).toBeNull();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /ver avatar/i }).disabled).toBe(false);
+});
+
+test("abrir una búsqueda reciente descarta la consulta que estaba en marcha", async () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(LUIS, "Luis")]));
+  let answer: (response: Response) => void = () => {};
+  fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  render(<Home />);
+  search(ANA);
+  fireEvent.click(within(screen.getByRole("complementary")).getByText("Luis"));
+  fireEvent.load(screen.getByAltText("Avatar ampliado de Luis"));
+
+  await act(async () => answer(userReply(ANA, "Ana")));
+  expect(screen.getByAltText("Avatar ampliado de Luis")).toBeTruthy();
+  expect(screen.queryByAltText("Avatar ampliado de Ana")).toBeNull();
+  expect(window.location.search).toBe(`?id=${LUIS}`);
+  expect(savedIds()).toEqual([LUIS]);
 });
 
 test("reabre una búsqueda reciente sin volver a consultar y permite borrar el historial", () => {
