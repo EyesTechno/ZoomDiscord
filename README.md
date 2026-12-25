@@ -42,6 +42,8 @@ npm run lint
 npm audit
 ```
 
+`npm test` construye la web, revisa los archivos generados y prueba el comportamiento de la página en un navegador simulado. Para repetir solo esto último: `npm run test:ui`.
+
 `npm run build` genera únicamente archivos estáticos en `dist/`, más `robots.txt`, `sitemap.xml` y `.nojekyll`. La configuración de npm mantiene activada la auditoría, fija versiones exactas y deshabilita scripts de instalación de dependencias.
 
 ## Publicación en GitHub Pages

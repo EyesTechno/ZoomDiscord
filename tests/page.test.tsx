@@ -1,0 +1,128 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import Home from "../app/page";
+
+const ANA = "111111111111111111";
+const LUIS = "222222222222222222";
+const RECENT_KEY = "zoomdiscord:recent";
+
+const avatarUrl = (id: string, hash = "hash", extension = "png") =>
+  `https://cdn.discordapp.com/avatars/${id}/${hash}.${extension}?size=4096`;
+
+const profile = (id: string, name: string) => ({
+  id,
+  username: name.toLowerCase(),
+  globalName: name,
+  avatarUrl: avatarUrl(id),
+});
+
+function reply(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+const userReply = (id: string, name: string, avatar: string | null = "hash") =>
+  reply({
+    data: {
+      id,
+      username: name.toLowerCase(),
+      global_name: name,
+      avatar,
+      defaultAvatarURL: "https://cdn.discordapp.com/embed/avatars/1.png",
+    },
+  });
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function search(id: string) {
+  fireEvent.change(screen.getByLabelText("ID de usuario"), { target: { value: id } });
+  fireEvent.click(screen.getByRole("button", { name: /ver avatar/i }));
+}
+
+const savedIds = () =>
+  (JSON.parse(window.localStorage.getItem(RECENT_KEY) ?? "[]") as { id: string }[]).map((entry) => entry.id);
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("busca un ID, muestra el avatar y lo guarda en el historial y en la URL", async () => {
+  fetchMock.mockResolvedValue(userReply(ANA, "Ana"));
+  render(<Home />);
+  search(ANA);
+
+  const image = await screen.findByAltText("Avatar ampliado de Ana");
+  expect(image.getAttribute("src")).toBe(avatarUrl(ANA));
+  expect(fetchMock.mock.calls[0][0]).toBe(`https://japi.rest/discord/v1/user/${ANA}`);
+  expect(window.location.search).toBe(`?id=${ANA}`);
+  expect(savedIds()).toEqual([ANA]);
+
+  fireEvent.load(image);
+  expect(screen.queryByText("Cargando máxima resolución")).toBeNull();
+});
+
+test("pide en GIF los avatares animados y usa el predeterminado si no hay ninguno", async () => {
+  fetchMock.mockResolvedValueOnce(userReply(ANA, "Ana", "a_hash"));
+  render(<Home />);
+  search(ANA);
+  const animated = await screen.findByAltText("Avatar ampliado de Ana");
+  expect(animated.getAttribute("src")).toBe(avatarUrl(ANA, "a_hash", "gif"));
+  fireEvent.load(animated);
+
+  fetchMock.mockResolvedValueOnce(userReply(LUIS, "Luis", null));
+  search(LUIS);
+  const fallback = await screen.findByAltText("Avatar ampliado de Luis");
+  expect(fallback.getAttribute("src")).toBe("https://cdn.discordapp.com/embed/avatars/1.png");
+});
+
+test("no consulta el servicio si el ID no es válido", () => {
+  render(<Home />);
+  search("123");
+  expect(screen.getByRole("alert").textContent).toMatch(/ID válido/);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("explica los fallos del servicio en español", async () => {
+  render(<Home />);
+
+  fetchMock.mockResolvedValueOnce(reply({}, 429));
+  search(ANA);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Demasiadas consultas/));
+
+  fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  search(ANA);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/No se pudo conectar/));
+
+  fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 502 }));
+  search(ANA);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/no responde bien/));
+});
+
+test("busca automáticamente el ID del enlace directo", async () => {
+  window.history.replaceState(null, "", `/?id=${ANA}`);
+  fetchMock.mockResolvedValue(userReply(ANA, "Ana"));
+  render(<Home />);
+  await screen.findByAltText("Avatar ampliado de Ana");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("reabre una búsqueda reciente sin volver a consultar y permite borrar el historial", () => {
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify([profile(ANA, "Ana"), profile(LUIS, "Luis")]));
+  render(<Home />);
+  const panel = within(screen.getByRole("complementary"));
+
+  fireEvent.click(panel.getByText("Luis"));
+  expect(screen.getByAltText("Avatar ampliado de Luis")).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(savedIds()).toEqual([LUIS, ANA]);
+
+  fireEvent.click(panel.getByRole("button", { name: "Borrar" }));
+  expect(savedIds()).toEqual([]);
+});
