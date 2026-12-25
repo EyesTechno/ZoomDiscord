@@ -48,7 +48,9 @@ test("declares canonical, social previews and structured data with absolute URLs
   const [html, site] = await Promise.all([readFile(distUrl("index.html"), "utf8"), siteUrl()]);
   assert.match(html, new RegExp(`<link rel="canonical" href="${site}/"`));
   assert.match(html, new RegExp(`property="og:url" content="${site}/"`));
-  assert.match(html, new RegExp(`property="og:image" content="${site}/og\\.png"`));
+  assert.match(html, new RegExp(`property="og:image" content="${site}/og\\.jpg"`));
+  // Varias aplicaciones descartan la vista previa si la imagen pesa demasiado.
+  assert.ok((await readFile(distUrl("og.jpg"))).length < 300_000);
   assert.match(html, /property="og:type" content="website"/);
   assert.match(html, /property="og:locale" content="es_ES"/);
   assert.doesNotMatch(html, /%VITE_SITE_URL%/);
