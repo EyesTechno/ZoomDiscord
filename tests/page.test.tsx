@@ -105,6 +105,18 @@ test("explica los fallos del servicio en español", async () => {
   await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/no responde bien/));
 });
 
+test.each([
+  ["usuario desconocido", { message: "Unknown User", code: 10013 }],
+  ["ID fuera de rango", { message: "Invalid Form Body", code: 50035 }],
+])("avisa de que el usuario no existe: %s", async (_case, data) => {
+  // El servicio responde 400 y mete el error de Discord dentro de `data`.
+  fetchMock.mockResolvedValue(reply({ data }, 400));
+  render(<Home />);
+  search(ANA);
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/No existe ningún usuario/));
+  expect(savedIds()).toEqual([]);
+});
+
 test("busca automáticamente el ID del enlace directo", async () => {
   window.history.replaceState(null, "", `/?id=${ANA}`);
   fetchMock.mockResolvedValue(userReply(ANA, "Ana"));
