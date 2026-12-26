@@ -75,3 +75,9 @@ Las rutas de los assets se generan relativas (`base: "./"` en `vite.config.ts`),
 - Solo se puede buscar por ID, no por nombre de usuario.
 - La resolución real depende de la imagen que subió el usuario.
 - Proyecto independiente, no afiliado a Discord Inc.
+
+## Licencia
+
+MIT. Puedes usarlo, cambiarlo y compartirlo gratis.
+
+Las fuentes de `app/fonts/` tienen [su propia licencia](app/fonts/LICENSE.md).
